@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>명함 제작 프로그램 (완전판)</title>
+
+  <!-- Tailwind (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2canvas (to image) -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <!-- QRCode -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+  <!-- Fonts (Korean) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard-dynamic-subset.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Noto+Serif+KR:wght@400;600;700;900&family=Black+Han+Sans&display=swap">
+
+  <style>
+    html, body { height: 100%; }
+    * { -webkit-tap-highlight-color: transparent; }
+    .card { width: 336px; height: 192px; }
+    @media (max-width: 420px){ .card { transform: scale(0.95); transform-origin: top center; } }
+
+    /* 인앱 폴백 미리보기 모달 */
+    .hidden { display:none; }
+    .preview-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:9999; }
+    .preview-card { background:#111; color:#fff; border-radius:16px; padding:12px; width:92vw; max-width:520px; }
+    .preview-card img { width:100%; height:auto; border-radius:12px; display:block; }
+    .btn { padding:10px 14px; border-radius:10px; border:0; }
+  </style>
+</head>
+<body class="bg-slate-50">
+  <div class="min-h-screen p-3 sm:p-6">
+    <div class="mx-auto max-w-6xl grid grid-cols-1 lg:grid-cols-[minmax(0,480px),1fr] gap-4 sm:gap-6">
+      <!-- 좌측: 입력 패널 -->
+      <div class="bg-white rounded-2xl shadow p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h1 class="text-lg sm:text-xl font-semibold">명함 제작 프로그램</h1>
+          <div class="flex gap-2">
+            <button id="resetBtn" class="text-xs px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200">초기화</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-2">
+          <input id="name" class="w-full border rounded p-2" placeholder="이름" />
+          <input id="title" class="w-full border rounded p-2" placeholder="직책" />
+          <input id="phone" class="w-full border rounded p-2" placeholder="전화번호" />
+          <textarea id="bio" rows="2" class="w-full border rounded p-2" placeholder="자기소개 (짧게)"></textarea>
+          <input id="email" class="w-full border rounded p-2" placeholder="이메일" />
+          <input id="website" class="w-full border rounded p-2" placeholder="웹사이트" />
+          <input id="address" class="w-full border rounded p-2" placeholder="주소" />
+
+          <div class="grid grid-cols-2 gap-3 mt-1">
+            <label class="text-sm text-slate-600">배경색
+              <input id="bgColor" type="color" class="w-full h-10 rounded border border-slate-200 cursor-pointer" />
+            </label>
+            <label class="text-sm text-slate-600">글자 색상
+              <input id="textColor" type="color" class="w-full h-10 rounded border border-slate-200 cursor-pointer" />
+            </label>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <label class="text-sm text-slate-600">폰트 (한글)
+              <select id="fontFamily" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-400 shadow-sm">
+                <option value="'Pretendard Variable','Noto Sans KR',system-ui,sans-serif">Pretendard</option>
+                <option value="'Noto Sans KR',system-ui,sans-serif">Noto Sans KR</option>
+                <option value="'Noto Serif KR',serif">Noto Serif KR</option>
+                <option value="'Black Han Sans','Noto Sans KR',sans-serif">Black Han Sans</option>
+              </select>
+            </label>
+
+            <label class="text-sm text-slate-600">정렬
+              <div class="flex gap-1">
+                <button data-align="left"  class="alignBtn flex-1 px-2 py-2 rounded-xl border border-slate-200">좌</button>
+                <button data-align="center" class="alignBtn flex-1 px-2 py-2 rounded-xl border border-slate-200">중</button>
+                <button data-align="right" class="alignBtn flex-1 px-2 py-2 rounded-xl border border-slate-200">우</button>
+              </div>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <label class="text-sm text-slate-600">면 선택
+              <select id="side" class="w-full px-3 py-2 rounded-xl border border-slate-200">
+                <option value="front">앞면</option>
+                <option value="back">뒷면 (로고+QR)</option>
+              </select>
+            </label>
+
+            <label class="text-sm text-slate-600">로고 (오른쪽 상단)
+              <input id="logoInput" type="file" accept="image/*" class="block w-full text-sm" />
+              <span id="logoStatus" class="text-xs text-slate-500 hidden">업로드됨 ✓</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 템플릿 10개 -->
+        <div class="mt-4">
+          <div class="text-sm font-semibold mb-2">템플릿 선택 (10가지)</div>
+          <div id="templGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></div>
+        </div>
+
+        <!-- 내보내기 -->
+        <div class="mt-4 grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <button id="savePngPc" class="px-3 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-sm">PC: PNG</button>
+          <button id="saveJpgPc" class="px-3 py-2 rounded-xl bg-amber-600 text-white hover:bg-amber-700 text-sm">PC: JPG</button>
+          <button id="saveGallery" class="px-3 py-2 rounded-xl bg-slate-900 text-white hover:bg-black text-sm">PNG+갤러리</button>
+          <button id="shareMobile" class="px-3 py-2 rounded-xl bg-sky-600 text-white hover:bg-sky-700 text-sm">모바일 저장/공유</button>
+        </div>
+      </div>
+
+      <!-- 우측: 미리보기 + 갤러리 -->
+      <div class="space-y-4">
+        <div class="bg-white rounded-2xl shadow p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <div class="text-sm text-slate-600">라이브 미리보기</div>
+              <div class="text-xs text-slate-500">크기: 336×192px (86×54mm 비율)</div>
+            </div>
+            <button id="printBtn" class="px-3 py-1.5 rounded-full bg-sky-600 text-white text-sm hover:bg-sky-700">인쇄 / PDF</button>
+          </div>
+
+          <!-- 카드 프레임 -->
+          <div class="flex items-center justify-center">
+            <div id="card" class="card relative rounded-2xl shadow-sm overflow-hidden">
+              <!-- 장식(템플릿) -->
+              <div id="decorA" class="hidden absolute left-0 top-0 bottom-0 w-2 opacity-70"></div>
+              <div id="decorB" class="hidden absolute left-0 right-0 bottom-0 h-6 opacity-20"></div>
+              <svg id="decorC" class="hidden absolute inset-0 w-full h-full" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g1" x1="0" x2="1" y1="0" y2="1"><stop offset="0%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity="0.25"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g1)"/></svg>
+              <div id="decorD" class="hidden absolute -right-6 -bottom-6 w-32 h-32 opacity-20 text-black"></div>
+              <div id="decorE" class="hidden absolute inset-0 rounded-2xl shadow-[inset_0_0_0_9999px_rgba(255,255,255,0.02)]"></div>
+              <div id="decorF" class="hidden absolute inset-1 ring-1 ring-white/60 rounded-2xl"></div>
+
+              <!-- 로고 -->
+              <img id="logoImg" alt="logo" class="absolute top-3 right-3 max-h-12 max-w-24 object-contain hidden" />
+
+              <!-- 앞면 -->
+              <div id="front" class="absolute inset-4">
+                <div id="nameOut" class="text-[20px] font-bold leading-tight"></div>
+                <div id="titleOut" class="text-[12px] mt-0.5 opacity-90"></div>
+                <div id="bioOut" class="text-[11px] mt-2"></div>
+                <div id="contactOut" class="absolute left-4 bottom-3 text-[10px] leading-4 opacity-90 space-y-0.5"></div>
+              </div>
+
+              <!-- 뒷면 -->
+              <div id="back" class="absolute inset-4 hidden">
+                <img id="logoBack" alt="logo back" class="absolute top-3 right-3 max-h-16 max-w-28 object-contain hidden" />
+                <img id="qrImg" alt="QR" class="w-20 h-20 rounded-md shadow absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
+                <div id="backText" class="absolute left-1/2 -translate-x-1/2 top-[60%] text-[11px]"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 갤러리 -->
+        <div class="bg-white rounded-2xl shadow p-4 sm:p-5">
+          <h2 class="text-sm font-semibold mb-2">갤러리</h2>
+          <div id="galleryEmpty" class="text-sm text-slate-500">아직 저장된 이미지가 없습니다. “PNG+갤러리”를 눌러보세요.</div>
+          <div id="galleryGrid" class="hidden grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow p-4 sm:p-5">
+          <h2 class="text-sm font-semibold mb-2">팁</h2>
+          <ul class="list-disc pl-5 text-sm text-slate-600 space-y-1">
+            <li>모바일에서 저장/공유가 막히면 화면에 뜨는 이미지 미리보기에서 <b>길게 눌러 저장</b>하세요.</li>
+            <li>PC는 PNG/JPG 버튼으로 <b>다운로드</b> 폴더에 저장됩니다.</li>
+            <li>QR은 <b>웹사이트 → 이메일 → 전화</b> 순으로 자동 연결됩니다.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 인앱 브라우저 폴백 모달 -->
+  <div id="preview-modal" class="hidden">
+    <div class="preview-backdrop" role="dialog" aria-modal="true">
+      <div class="preview-card">
+        <img id="preview-img" alt="이미지를 길게 눌러 저장하세요" />
+        <p style="margin:10px 0 0 0; font-size:14px; opacity:.9">
+          이미지를 <b>길게 눌러 “이미지 저장”</b>을 선택하세요.
+        </p>
+        <div class="flex gap-2 mt-2 justify-end">
+          <button id="open-same-tab" class="btn bg-white text-black">같은 탭으로 열기</button>
+          <button id="close-modal" class="btn bg-white text-black">닫기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== 상태 =====
+    const KEY = 'business_card_full_v1';
+    const GALLERY_KEY = 'business_card_gallery_v1';
+
+    const state = JSON.parse(localStorage.getItem(KEY) || 'null') || {
+      name: '홍길동',
+      title: '대표 / 이사',
+      phone: '010-1234-5678',
+      bio: '진심으로 연결하고, 성장을 설계합니다.',
+      email: 'hello@example.com',
+      website: 'www.example.com',
+      address: '서울특별시 강남구 테헤란로 123',
+      bgColor: '#0ea5e9',
+      textColor: '#111827',
+      fontFamily: "'Pretendard Variable','Noto Sans KR',system-ui,sans-serif",
+      align: 'center',        // 좌/중/우
+      side: 'front',          // 앞/뒷면
+      template: 1,            // 1~10
+      logoDataUrl: '',
+      qrDataUrl: ''
+    };
+    const saveState = () => localStorage.setItem(KEY, JSON.stringify(state));
+
+    const gallery = JSON.parse(localStorage.getItem(GALLERY_KEY) || '[]');
+    const saveGallery = (arr) => localStorage.setItem(GALLERY_KEY, JSON.stringify(arr));
+
+    // ===== 유틸 =====
+    const $ = (id) => document.getElementById(id);
+    const isInApp = /(KAKAOTALK|NAVER|Daum|FBAN|FBAV|Instagram|Line)/i.test(navigator.userAgent);
+    const isIOS   = /iPad|iPhone|iPod/.test(navigator.userAgent);
+
+    // ===== 템플릿 미리보기(10개) =====
+    const TEMPLATES = Array.from({length:10}, (_,i)=>({ id:i+1, name:`템플릿 ${i+1}` }));
+    (function buildTemplateGrid(){
+      const root = $('templGrid');
+      TEMPLATES.forEach(t => {
+        const b = document.createElement('button');
+        b.className = 'p-2 rounded-xl border text-left hover:border-sky-400 transition';
+        b.title = t.name;
+        b.dataset.id = t.id;
+        b.innerHTML = `
+          <div class="text-[11px] mb-1 text-slate-600">${t.name}</div>
+          <div class="relative w-full h-20 bg-slate-100 rounded-lg overflow-hidden">
+            <div class="absolute inset-0" style="background:${state.bgColor}"></div>
+            ${t.id===1?'<div class="absolute inset-2 text-white text-[8px]">좌측정렬</div>':''}
+            ${t.id===2?'<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-white/50"></div>':''}
+            ${t.id===3?'<div class="absolute left-0 right-0 bottom-0 h-3 bg-white/30"></div>':''}
+            ${t.id===4?'<div class="absolute right-1 top-1 text-white text-[8px]">Right</div>':''}
+            ${t.id===5?'<div class="absolute inset-0 grid grid-cols-[1fr,0.6fr]"><div></div><div class="bg-white/20"></div></div>':''}
+            ${t.id===6?'<div class="absolute inset-0 flex items-center justify-center text-white text-[8px]">Center</div>':''}
+            ${t.id===7?'<div class="absolute right-1 bottom-1 w-10 h-10 opacity-30 bg-white/30 rounded"></div>':''}
+            ${t.id===8?'<div class="absolute inset-0" style="background:linear-gradient(135deg, transparent, rgba(255,255,255,0.25))"></div>':''}
+            ${t.id===9?'<div class="absolute inset-1 rounded-lg ring-1 ring-white/30"></div>':''}
+            ${t.id===10?'<div class="absolute inset-1 ring-1 ring-white/60"></div>':''}
+          </div>`;
+        b.onclick = () => { state.template = t.id; saveState(); renderAll(); highlightTemplate(); };
+        root.appendChild(b);
+      });
+      highlightTemplate();
+    })();
+    function highlightTemplate(){
+      [...$('templGrid').children].forEach(el => {
+        const active = Number(el.dataset.id) === Number(state.template);
+        el.classList.toggle('border-sky-500', active);
+        el.classList.toggle('ring-2', active);
+        el.classList.toggle('ring-sky-300', active);
+      });
+    }
+
+    // ===== 입력 바인딩 =====
+    (function bindInputs(){
+      $('name').value = state.name; $('title').value = state.title; $('phone').value = state.phone; $('bio').value = state.bio;
+      $('email').value = state.email; $('website').value = state.website; $('address').value = state.address;
+      $('bgColor').value = state.bgColor; $('textColor').value = state.textColor; $('fontFamily').value = state.fontFamily;
+      $('side').value = state.side;
+
+      const sync = (k, rer = true) => (e)=>{ state[k]=e.target.value; saveState(); if(rer) renderAll(); };
+
+      $('name').addEventListener('input', sync('name'));
+      $('title').addEventListener('input', sync('title'));
+      $('phone').addEventListener('input', sync('phone'));
+      $('bio').addEventListener('input', sync('bio'));
+      $('address').addEventListener('input', sync('address'));
+
+      $('email').addEventListener('input', (e)=>{ state.email = e.target.value; saveState(); updateQR(); renderAll(); });
+      $('website').addEventListener('input', (e)=>{ state.website = e.target.value; saveState(); updateQR(); renderAll(); });
+
+      $('bgColor').addEventListener('input', sync('bgColor'));
+      $('textColor').addEventListener('input', sync('textColor'));
+      $('fontFamily').addEventListener('change', sync('fontFamily'));
+
+      $('side').addEventListener('change', (e)=>{ state.side=e.target.value; saveState(); toggleSide(); });
+
+      // 정렬 버튼
+      document.querySelectorAll('.alignBtn').forEach(btn=>{
+        if(btn.dataset.align===state.align) btn.classList.add('bg-sky-600','text-white','border-sky-600');
+        btn.onclick = ()=> {
+          document.querySelectorAll('.alignBtn').forEach(b=> b.classList.remove('bg-sky-600','text-white','border-sky-600'));
+          btn.classList.add('bg-sky-600','text-white','border-sky-600');
+          state.align = btn.dataset.align; saveState(); renderAll();
+        };
+      });
+
+      // 로고 업로드
+      $('logoInput').addEventListener('change', (e)=>{
+        const f = e.target.files && e.target.files[0];
+        if(!f){ state.logoDataUrl=''; $('logoImg').classList.add('hidden'); $('logoBack').classList.add('hidden'); $('logoStatus').classList.add('hidden'); saveState(); return; }
+        const reader = new FileReader();
+        reader.onload = () => { state.logoDataUrl = String(reader.result); $('logoStatus').classList.remove('hidden'); saveState(); renderAll(); };
+        reader.readAsDataURL(f);
+      });
+
+      // 초기화
+      $('resetBtn').addEventListener('click', ()=>{
+        if (!confirm('입력값을 초기화할까요? (갤러리는 유지)')) return;
+        localStorage.removeItem(KEY);
+        location.reload();
+      });
+    })();
+
+    // ===== 렌더링 =====
+    function applyColors(){
+      const card = $('card');
+      card.style.background = state.bgColor;
+      card.style.fontFamily = state.fontFamily;
+      const primary = state.textColor;
+      // 앞면 텍스트
+      $('nameOut').style.color = primary; $('nameOut').textContent = state.name || '이름';
+      $('titleOut').style.color = primary; $('titleOut').textContent = state.title || '직책';
+      $('bioOut').style.color = primary; $('bioOut').textContent = state.bio || '';
+      const lines = [];
+      if (state.phone)   lines.push('📞 ' + state.phone);
+      if (state.email)   lines.push('✉️ ' + state.email);
+      if (state.website) lines.push('🔗 ' + state.website);
+      if (state.address) lines.push('📍 ' + state.address);
+      $('contactOut').innerHTML = lines.map(t=>`<div style="color:${primary}">${t}</div>`).join('');
+      // 뒷면 텍스트 + 로고
+      $('backText').style.color = primary; $('backText').textContent = state.website || state.email || state.phone || '';
+      if(state.logoDataUrl){ $('logoImg').src = state.logoDataUrl; $('logoImg').classList.remove('hidden'); $('logoBack').src = state.logoDataUrl; $('logoBack').classList.remove('hidden'); }
+      else { $('logoImg').classList.add('hidden'); $('logoBack').classList.add('hidden'); }
+    }
+
+    function applyAlign(){
+      const cls = state.align==='right'?'text-right': state.align==='center'?'text-center':'text-left';
+      ['nameOut','titleOut','bioOut'].forEach(id=>{
+        const el = $(id);
+        el.classList.remove('text-left','text-center','text-right');
+        el.classList.add(cls);
+      });
+    }
+
+    function placeContact(pos){
+      const c = $('contactOut');
+      c.className = 'absolute text-[10px] leading-4 opacity-90 space-y-0.5';
+      if (pos==='br') c.className += ' right-4 bottom-3 text-right';
+      else if (pos==='top') c.className += ' left-4 top-3';
+      else c.className += ' left-4 bottom-3';
+    }
+
+    function applyTemplate(){
+      ['decorA','decorB','decorC','decorD','decorE','decorF'].forEach(id=> $(id).classList.add('hidden'));
+      placeContact('bl'); // 기본 위치
+      const tc = state.textColor;
+      const A=$('decorA'), B=$('decorB'), C=$('decorC'), D=$('decorD'), E=$('decorE'), F=$('decorF');
+      // 도트 SVG 채우기
+      D.innerHTML = '<svg viewBox="0 0 100 100" class="w-full h-full"><g fill="currentColor">' +
+        Array.from({length:10}).map((_,r)=> Array.from({length:10}).map((__,c)=> `<circle cx="${5+c*10}" cy="${5+r*10}" r="1.2" />`).join('')).join('') +
+      '</g></svg>';
+      switch(Number(state.template)){
+        case 1: break; // 클래식
+        case 2: A.style.background = tc; A.classList.remove('hidden'); break;
+        case 3: B.style.background = tc; B.classList.remove('hidden'); break;
+        case 4: placeContact('br'); break; // 우측정렬(연락처만 우측하단)
+        case 5: B.style.height='100%'; B.style.background = tc + '20'; B.classList.remove('hidden'); break;
+        case 6: placeContact('top'); break; // 센터 + 상단 연락처
+        case 7: D.style.color = tc; D.classList.remove('hidden'); break;
+        case 8: C.querySelector('linearGradient stop[offset="0%"]').setAttribute('stop-color', tc);
+                C.querySelector('linearGradient stop[offset="100%"]').setAttribute('stop-color', tc);
+                C.classList.remove('hidden'); break;
+        case 9: E.classList.remove('hidden'); placeContact('br'); break;
+        case 10:F.classList.remove('hidden'); break;
+      }
+    }
+
+    function toggleSide(){
+      if (state.side==='front'){ $('front').classList.remove('hidden'); $('back').classList.add('hidden'); }
+      else { $('front').classList.add('hidden'); $('back').classList.remove('hidden'); }
+    }
+
+    function updateQR(){
+      const text = state.website || state.email || state.phone || '';
+      if (!text){ state.qrDataUrl=''; $('qrImg').classList.add('hidden'); return; }
+      let payload = text;
+      if (text.includes('@')) payload = 'mailto:'+text;
+      else if (/^\+?\d[\d -]{7,}$/.test(text)) payload = 'tel:'+text.replace(/\s/g,'');
+      QRCode.toDataURL(payload, { margin:1, width:160 })
+        .then(url=>{ state.qrDataUrl=url; $('qrImg').src=url; $('qrImg').classList.remove('hidden'); saveState(); })
+        .catch(()=>{ $('qrImg').classList.add('hidden'); });
+    }
+
+    function renderAll(){ applyColors(); applyAlign(); applyTemplate(); toggleSide(); }
+
+    // ===== 갤러리 =====
+    function renderGallery(){
+      const empty = $('galleryEmpty');
+      const grid = $('galleryGrid');
+      if (gallery.length===0){ empty.classList.remove('hidden'); grid.classList.add('hidden'); return; }
+      empty.classList.add('hidden'); grid.classList.remove('hidden');
+      grid.innerHTML = '';
+      gallery.forEach((g,idx)=>{
+        const card = document.createElement('div');
+        card.className = 'border rounded-xl overflow-hidden bg-slate-50';
+        card.innerHTML = `
+          <img src="${g.thumb || g.url}" alt="${g.fileName}" class="w-full aspect-[7/4] object-cover" />
+          <div class="p-2 flex items-center justify-between gap-2">
+            <a href="${g.url}" download="${g.fileName}" class="text-xs px-2 py-1 rounded bg-sky-600 text-white">다운로드</a>
+            <button data-del="${idx}" class="text-xs px-2 py-1 rounded bg-slate-200">삭제</button>
+          </div>`;
+        grid.appendChild(card);
+      });
+      grid.querySelectorAll('button[data-del]').forEach(b=>{
+        b.onclick = ()=>{ const i = Number(b.dataset.del); gallery.splice(i,1); saveGallery(gallery); renderGallery(); };
+      });
+    }
+
+    // ===== 내보내기 =====
+    async function exportCardBlob(selector = '#card', scale = Math.min(3, (window.devicePixelRatio || 2))) {
+      const el = document.querySelector(selector);
+      const canvas = await html2canvas(el, { backgroundColor: null, useCORS: true, allowTaint:false, scale });
+      return await new Promise((resolve)=> canvas.toBlob((blob)=> resolve(blob), 'image/png', 1));
+    }
+    function openPreviewModal(url){
+      $('preview-img').src = url;
+      $('preview-modal').classList.remove('hidden');
+      $('open-same-tab').onclick = ()=> { location.href = url; };
+      $('close-modal').onclick = ()=> { URL.revokeObjectURL($('preview-img').src); $('preview-modal').classList.add('hidden'); };
+    }
+
+    async function onMobileSave(){
+      const blob = await exportCardBlob('#card');
+      const fileName = `${state.name||'card'}_${state.side}.png`;
+      const file = new File([blob], fileName, { type: 'image/png' });
+      const blobUrl = URL.createObjectURL(blob);
+
+      // 1) Web Share API (안드로이드 크롬/삼성인터넷 호환)
+      try {
+        if (navigator.canShare && navigator.canShare({ files:[file] })) {
+          await navigator.share({ files:[file], title:'명함 저장', text:'명함 이미지를 저장합니다.' });
+          URL.revokeObjectURL(blobUrl); return;
+        }
+      } catch(e){ /* 취소시 폴백 */ }
+
+      // 2) 인앱이면 바로 모달(같은 탭)로
+      if (isInApp) { openPreviewModal(blobUrl); return; }
+
+      // 3) 일반 브라우저: 다운로드 시도
+      const a = document.createElement('a');
+      a.href = blobUrl; a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
+
+      // 4) iOS 보완: 새 탭/같은 탭 열기
+      if (isIOS) { try { window.open(blobUrl, '_blank'); } catch(_) { location.href = blobUrl; } }
+      setTimeout(()=> URL.revokeObjectURL(blobUrl), 2000);
+    }
+    async function onPcDownload(type='png', alsoGallery=false){
+      const blob = await exportCardBlob('#card', 3);
+      const url  = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `${state.name||'card'}_${state.side}_${Date.now()}.${type==='jpg'?'jpg':'png'}`;
+      document.body.appendChild(a); a.click(); a.remove();
+      if (alsoGallery){
+        const reader = new FileReader();
+        reader.onload = ()=> { gallery.unshift({ url: reader.result, thumb: reader.result, fileName:a.download, meta:{...state} }); saveGallery(gallery); renderGallery(); };
+        reader.readAsDataURL(blob);
+      }
+      setTimeout(()=> URL.revokeObjectURL(url), 2000);
+    }
+
+    // ===== 버튼 바인딩 =====
+    $('savePngPc').onclick = ()=> onPcDownload('png', false);
+    $('saveJpgPc').onclick = ()=> onPcDownload('jpg', false);
+    $('saveGallery').onclick = ()=> onPcDownload('png', true);
+    $('shareMobile').onclick = onMobileSave;
+    $('printBtn').onclick = ()=>{
+      const w = window.open('', 'printWin'); if(!w) return;
+      const html = `<!DOCTYPE html><html><head><meta charset='utf-8'><style>@page{size:86mm 54mm;margin:0}html,body{height:100%}body{display:grid;place-items:center;margin:0}</style></head><body>${$('card').outerHTML}</body></html>`;
+      w.document.open(); w.document.write(html); w.document.close(); w.focus(); w.print();
+    };
+
+    // ===== 초기화 =====
+    function init(){
+      updateQR();
+      renderAll();
+      renderGallery();
+    }
+    init();
+  </script>
+</body>
+</html>
